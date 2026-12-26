@@ -5,7 +5,7 @@ $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $tmp = "$env:TEMP\ClaudePet"
 $exe = "$PSScriptRoot\ClaudePet.exe"
 New-Item -ItemType Directory -Force $tmp | Out-Null
-$common = '/nologo', '/codepage:65001', '/optimize+', "/lib:$net\WPF", '/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll', "$PSScriptRoot\Figure.cs", "$PSScriptRoot\Brain.cs"
+$common = '/nologo', '/codepage:65001', '/optimize+', "/lib:$net\WPF", '/r:PresentationFramework.dll,PresentationCore.dll,WindowsBase.dll,System.Xaml.dll', "$PSScriptRoot\Figure.cs", "$PSScriptRoot\Brain.cs", "$PSScriptRoot\Tools.cs"
 
 & "$net\csc.exe" /target:exe "/out:$tmp\Check.exe" $common "$PSScriptRoot\Check.cs"
 if ($LASTEXITCODE) { exit 1 }

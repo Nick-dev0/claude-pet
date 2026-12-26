@@ -20,8 +20,9 @@ Eine kleine Desktop-Figur für Windows und macOS, die immer im Vordergrund sitzt
 | ist fertig | Partyhut, Konfetti, „Fertig!“ |
 
 - **Freizeit:** Sofa mit Sonnenbrille und Drink, schlafen, Kaffee, tanzen, herumlaufen.
-- **Interaktiv:** Augen folgen der Maus, ziehen und fallen lassen (nach einem tiefen Sturz Sternchen), Anklicken gibt ein Herz. Dein Programm behält dabei den Tastaturfokus.
-- **Rechtsklick:** Outfit (automatisch, ohne oder 9 Kopfbedeckungen), 6 Farben, Posen sofort starten, Beenden.
+- **Interaktiv:** Augen folgen der Maus, ziehen und fallen lassen (nach einem tiefen Sturz Sternchen), Anklicken gibt ein Herz. Mit dem Mauszeiger auf ihr hin und her reiben streichelt sie. Dein Programm behält dabei den Tastaturfokus.
+- **Rechtsklick:** Outfit (automatisch, ohne oder 9 Kopfbedeckungen), 6 Farben, 4 Größen, Posen sofort starten, Beenden.
+- **Peitsche:** Rechtsklick → Werkzeug. Sie hängt am Mauszeiger: schnell durch die Figur schwingen. Ein Linksklick legt sie weg.
 - **Dezember:** Weihnachtsmütze, wenn sie nicht arbeitet.
 - Mehrere Sitzungen gleichzeitig; Rückfragen haben Vorrang.
 
@@ -73,13 +74,9 @@ Die Hooks sind dieselben wie oben, nur mit diesem Befehl (`<name>` anpassen):
 ]
 ```
 
-Unter macOS lässt sich im Rechtsklick-Menü zusätzlich die Größe wählen (Klein, Normal, Groß, Riesig).
-
-Ebenfalls nur unter macOS: Mit dem Mauszeiger auf der Figur hin und her reiben streichelt sie. Rechtsklick → **Werkzeug** gibt dir eine Peitsche, die am Mauszeiger hängt: schnell durch die Figur schwingen. Ein Linksklick legt sie weg.
-
 **Autostart (optional):** Systemeinstellungen → Allgemein → Anmeldeobjekte → `ClaudePet.app` hinzufügen.
 
 ## Grenzen
 
-- Windows: nur Hauptbildschirm. macOS: Die Figur lässt sich auf jeden Bildschirm ziehen.
+- Die Figur lässt sich auf jeden Bildschirm ziehen, startet aber immer auf dem Hauptbildschirm.
 - Oberfläche auf Deutsch.

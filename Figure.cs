@@ -7,15 +7,16 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-enum Mode { Idle, Walk, Couch, Sleep, Coffee, Dance, Dizzy, Hello, Think, Code, Build, Read, Web, Wait, Done }
+enum Mode { Idle, Walk, Couch, Sleep, Coffee, Dance, Dizzy, Hello, Think, Code, Build, Read, Web, Wait, Done, Ouch, Petted }
 enum Hat { Auto, None, Santa, Nightcap, Helmet, Explorer, Scholar, Party, Wizard, Crown, Headphones }
-enum Eyes { Open, Closed, Happy, Cross }
+enum Eyes { Open, Closed, Happy, Cross, Squeezed }
 
 class Pose
 {
     public Mode Mode;
     public Hat Hat = Hat.None;
     public double T, Since, LookX, LookY, Squash, Scale = 1, HappyAge = -1;
+    public double HitAge = 99, HitSide = 1;   // letzter Peitschenhieb: Zeit seitdem und von welcher Seite er kam
     public int Dir = 1;
     public bool Air;
 }
@@ -23,7 +24,7 @@ class Pose
 class Figure
 {
     public const double U = 6, Cols = 30, Rows = 25;
-    const double Ground = Rows - 2 / 3.0;   // so liegen die Kanten bei 150 % Skalierung auf ganzen Pixeln
+    public const double Ground = Rows - 2 / 3.0;   // so liegen die Kanten bei 150 % Skalierung auf ganzen Pixeln
     const uint Ink = 0x2B211D, White = 0xFFFFFF, Cloth = 0x4E7F86;
     static readonly double[] LegX = { -5, -3, 2, 4 };
     static readonly uint[] Party = { 0xF2C14E, 0x4AA3DF, 0x5DBB7B, 0xE4572E, 0xB07CC6, 0xF78DA7 };
@@ -74,7 +75,7 @@ class Figure
         var lift = new double[4];
         var eyes = Eyes.Open;
         Mode m = p.Air ? Mode.Idle : p.Mode;
-        double hit = t * 1.5 % 1, sip = 0;
+        double hit = t * 1.5 % 1, sip = 0, pain = p.HitAge;
 
         if (p.Air)
         {
@@ -131,6 +132,16 @@ class Figure
             case Mode.Done:
                 armR = 52 + 30 * Math.Sin(t * 11); armL = 14; hop = Math.Abs(Math.Sin(t * 5)) * 0.8; eyes = Eyes.Happy;
                 break;
+            case Mode.Ouch:
+                double shock = Math.Exp(-pain * 3);
+                lean = -p.HitSide * 16 * shock * Math.Cos(pain * 13); hop = 3 * shock * Math.Abs(Math.Sin(pain * 9));
+                armL = 45 + 25 * Math.Sin(pain * 34); armR = 45 - 25 * Math.Sin(pain * 34); eyes = Eyes.Squeezed;
+                for (int i = 0; i < 4; i++) lift[i] = shock * (0.6 + 0.6 * Math.Sin(pain * 30 + i * Math.PI));
+                break;
+            case Mode.Petted:
+                lean = 4 * Math.Sin(t * 7); sy = 0.95 + 0.025 * Math.Sin(t * 14);
+                armL = 10 + 6 * Math.Sin(t * 7); armR = 10 - 6 * Math.Sin(t * 7); eyes = Eyes.Happy;
+                break;
         }
         if (p.HappyAge >= 0) eyes = Eyes.Happy;
         if (eyes == Eyes.Open && t % 4.1 < 0.14) eyes = Eyes.Closed;
@@ -139,6 +150,9 @@ class Figure
         dc.PushTransform(new RotateTransform(lean));
         dc.PushTransform(new ScaleTransform(1 + p.Squash * 0.22, sy - p.Squash * 0.28));
         Body(dc, bob, armL, armR, lift);
+        if (m == Mode.Ouch) Welt(dc, p.HitSide, 1 - pain / 1.6);
+        if (m == Mode.Petted)
+            for (int side = -1; side <= 1; side += 2) dc.DrawEllipse(B(0x70F0506E), null, new Point(side * 4.3, -4.9), 1.1, 0.6);
 
         if (m == Mode.Build) InHand(dc, bob, armR, "hammer", new Rect(5, -12, 5, 8.6), Hammer);
         if (m == Mode.Coffee) InHand(dc, bob, armR, "tasse", new Rect(6.9, -7.4, 4.4, 3.6), Mug);
@@ -166,6 +180,8 @@ class Figure
             case Mode.Wait: Bubble(dc, "Schau mal!", p.Hat); break;
             case Mode.Done: Confetti(dc, p.Since); Bubble(dc, "Fertig!", p.Hat); break;
             case Mode.Think: ThinkBubble(dc, t); break;
+            case Mode.Ouch: Impact(dc, p.HitSide, pain); Tears(dc, pain); Bubble(dc, "Aua!", p.Hat); break;
+            case Mode.Petted: Float(dc, new[] { "\u2665" }, 0xF0506E, 9, -9, t); Float(dc, new[] { "\u2665" }, 0xF78DA7, -9, -8, t + 0.8); break;
         }
     }
 
@@ -280,6 +296,10 @@ class Figure
                 case Eyes.Cross:
                     dc.DrawLine(pen, new Point(x - 0.7, y - 0.7), new Point(x + 0.7, y + 0.7));
                     dc.DrawLine(pen, new Point(x - 0.7, y + 0.7), new Point(x + 0.7, y - 0.7));
+                    break;
+                case Eyes.Squeezed:   // > <
+                    dc.DrawLine(pen, new Point(x + side * 0.8, y - 0.8), new Point(x - side * 0.6, y));
+                    dc.DrawLine(pen, new Point(x - side * 0.6, y), new Point(x + side * 0.8, y + 0.8));
                     break;
             }
         }
@@ -452,6 +472,58 @@ class Figure
         {
             double a = -Math.PI * (0.15 + 0.175 * i), r = 0.8 + 2 * s;
             dc.DrawLine(P(0xF5C026, 0.35), new Point(11.8 + Math.Cos(a) * r, -3.8 + Math.Sin(a) * r), new Point(11.8 + Math.Cos(a) * (r + 0.9), -3.8 + Math.Sin(a) * (r + 0.9)));
+        }
+    }
+
+    // ---------- Peitsche ----------
+
+    // Zeichnet um den Mauszeiger herum, der im Ursprung liegt.
+    public static void DrawWhip(DrawingContext dc, Lash w)
+    {
+        dc.PushTransform(new MatrixTransform(U, 0, 0, U, -w.Grip.X * U, -w.Grip.Y * U));
+        Point[] p = w.Points;
+        var strap = new StreamGeometry();
+        using (var c = strap.Open())
+        {
+            c.BeginFigure(p[0], false, false);
+            for (int i = 1; i < p.Length - 1; i++) c.QuadraticBezierTo(p[i], p[i] + (p[i + 1] - p[i]) / 2, true, true);
+            c.LineTo(p[p.Length - 1], true, true);
+        }
+        strap.Freeze();
+        dc.DrawGeometry(null, P(Ink, 0.85), strap);
+        dc.DrawGeometry(null, P(0x8A5A33, 0.45), strap);
+        dc.DrawLine(P(Ink, 1.5), w.Grip, w.Top);
+        dc.DrawLine(P(0x6B4226, 1.05), w.Grip, w.Top);
+        dc.DrawEllipse(B(0xF2C14E), null, w.Top, 0.525, 0.525);
+        dc.Pop();
+    }
+
+    static void Welt(DrawingContext dc, double side, double strength)
+    {
+        if (strength <= 0) return;
+        uint fade = (uint)(1 + 11 * Math.Min(1, strength)) * 16;
+        dc.DrawLine(P(fade << 24 | 0xB3202A, 0.55), new Point(side * 4.6, -4.7), new Point(-side * 1.6, -3.1));
+    }
+
+    static void Impact(DrawingContext dc, double side, double age)
+    {
+        double s = age / 0.3;
+        if (s > 1) return;
+        for (int i = 0; i < 8; i++)
+        {
+            double a = i * Math.PI / 4 + 0.3, r = 1 + 2.6 * s, x = side * 2;
+            dc.DrawLine(P(0xF5C026, 0.5), new Point(x + Math.Cos(a) * r, -5 + Math.Sin(a) * r), new Point(x + Math.Cos(a) * (r + 1.5), -5 + Math.Sin(a) * (r + 1.5)));
+        }
+    }
+
+    static void Tears(DrawingContext dc, double age)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            double s = age * 1.5 - i / 2 * 0.35;
+            if (s < 0 || s > 1) continue;
+            int side = i % 2 == 0 ? -1 : 1;
+            dc.DrawEllipse(B(0x7CC4F0), P(Ink, 0.18), new Point(side * (4.6 + 6 * s), -7.5 - 5 * s + 11 * s * s), 0.45, 0.6);
         }
     }
 
