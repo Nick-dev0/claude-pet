@@ -86,9 +86,10 @@ private final class Pet: NSObject, NSApplicationDelegate {
 
     var now: Double { ProcessInfo.processInfo.systemUptime - started }
     var screenHeight: Double { Double(NSScreen.screens.first?.frame.height ?? 0) }
-    // shortcut: nur Hauptbildschirm, bei mehreren Monitoren visibleFrame je Monitor abfragen
     var area: (left: Double, right: Double, bottom: Double) {
-        let f = NSScreen.screens.first?.visibleFrame ?? .zero
+        let screens = NSScreen.screens
+        let middle = CGPoint(x: x + width / 2, y: screenHeight - y - height / 2)
+        let f = nearestScreen(middle, screens.map(\.frame)).map { screens[$0].visibleFrame } ?? .zero
         return (f.minX, f.maxX, screenHeight - f.minY)
     }
 

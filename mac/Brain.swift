@@ -1,5 +1,6 @@
 // Portierung von Brain.cs: Meldungen von Claude Code zuerst, sonst freie Beschaeftigung.
 import Foundation
+import CoreGraphics
 
 enum Signal: Equatable {
     case start, end
@@ -92,4 +93,10 @@ struct Brain {
         else { free = .couch; len = .random(in: 40..<90) }
         freeUntil = now + Double(len)
     }
+}
+
+// Bildschirm, auf dem die Figur steht: der mit dem kleinsten Abstand zu ihrer Mitte (0 = Mitte liegt darauf).
+func nearestScreen(_ p: CGPoint, _ frames: [CGRect]) -> Int? {
+    func distance(_ f: CGRect) -> Double { hypot(max(f.minX - p.x, 0, p.x - f.maxX), max(f.minY - p.y, 0, p.y - f.maxY)) }
+    return frames.indices.min { distance(frames[$0]) < distance(frames[$1]) }
 }

@@ -13,6 +13,7 @@ enum Check {
 
     static func main() {
         logic()
+        screens()
         sheet(CommandLine.arguments[1])
         print(bad == 0 ? "Selbsttest ok" : "\(bad) Fehler")
         exit(Int32(bad))
@@ -59,6 +60,14 @@ enum Check {
         use("Bash", "1", 0)
         _ = b.decide(0)
         expect("tote Sitzung verfaellt", false, b.decide(901) == .build)
+    }
+
+    static func screens() {
+        let two = [CGRect(x: 0, y: 0, width: 1000, height: 800), CGRect(x: 1000, y: 200, width: 1000, height: 800)]
+        expect("Hauptbildschirm", 0, nearestScreen(CGPoint(x: 500, y: 400), two))
+        expect("zweiter Bildschirm", 1, nearestScreen(CGPoint(x: 1500, y: 900), two))
+        expect("in der Luecke", 1, nearestScreen(CGPoint(x: 1100, y: 150), two))
+        expect("kein Bildschirm", nil, nearestScreen(.zero, []))
     }
 
     static func sheet(_ file: String) {

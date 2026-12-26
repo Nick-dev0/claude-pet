@@ -79,5 +79,5 @@ Unter macOS lässt sich im Rechtsklick-Menü zusätzlich die Größe wählen (Kl
 
 ## Grenzen
 
-- Windows und macOS, nur Hauptbildschirm.
+- Windows: nur Hauptbildschirm. macOS: Die Figur lässt sich auf jeden Bildschirm ziehen.
 - Oberfläche auf Deutsch.
