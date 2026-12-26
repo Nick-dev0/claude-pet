@@ -68,7 +68,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
     static let colors: [UInt32] = [0xD97757, 0x5B9BD5, 0x55B58F, 0x9A7BC8, 0xE58AA5, 0x7A808C]
     static let sizeNames = ["Klein", "Normal", "Groß", "Riesig"]
     static let sizes = [0.7, 1, 1.5, 2]
-    static let toolNames = ["Nichts", "Peitsche", "Streichelhand"]
+    static let toolNames = ["Nichts", "Peitsche"]
     static let actNames = ["Aufs Sofa legen", "Schlafen", "Kaffee trinken", "Tanzen", "Herumlaufen", "Winken und feiern", "Am Laptop tippen", "Hämmern", "Lesen", "Im Web suchen", "Nachdenken"]
     static let acts: [Mode] = [.couch, .sleep, .coffee, .dance, .walk, .done, .code, .build, .read, .web, .think]
 
@@ -192,25 +192,34 @@ private final class Pet: NSObject, NSApplicationDelegate {
         if abs(x - fromX) + abs(y - fromY) < 3 { happyAt = now; vy = -480 }   // angestupst
     }
 
-    // Peitsche und Hand wirken allein durch die Mausbewegung, ohne Klick.
-    func useTool(_ m: NSPoint, _ now: Double, _ dt: Double) {
-        let k = Figure.u * zoom, half = (Lash.reach + 1) * k
-        toolPanel.setFrame(NSRect(x: m.x - half, y: m.y - half, width: 2 * half, height: 2 * half), display: false)
-        toolPanel.contentView?.needsDisplay = true
+    // Schwingen und Streicheln wirken allein durch die Mausbewegung, ohne Klick. Liefert, ob die Maus gerade zu tun hat.
+    func useMouse(_ m: NSPoint, _ now: Double, _ dt: Double) -> Bool {
+        let k = Figure.u * zoom
         let hand = CGPoint(x: m.x / k, y: (screenHeight - m.y) / k)
         let body = CGRect(x: (x + width / 2) / k - 7, y: y / k + Figure.ground - 17, width: 14, height: 17)
+        if dragging { rub = Rub() }
 
-        if tool == .whip {
-            if lash == nil { lash = Lash(hand) }
-            guard let dir = lash?.move(to: hand, dt: dt, body: body), !dragging, now - hitAt > 0.3 else { return }
+        guard tool == .whip else {
+            if !dragging && rub.move(to: hand, dt: dt, body: body) {
+                brain.wakeUp(now)
+                brain.force(.petted, now: now, seconds: 0.7)
+            }
+            return body.contains(hand)
+        }
+
+        let half = (Lash.reach + 1) * k
+        toolPanel.setFrame(NSRect(x: m.x - half, y: m.y - half, width: 2 * half, height: 2 * half), display: false)
+        toolPanel.contentView?.needsDisplay = true
+        var whip = lash ?? Lash(hand)
+        let hit = whip.move(to: hand, dt: dt, body: body)
+        lash = whip
+        if let hit, !dragging, now - hitAt > 0.3 {
             hitAt = now
-            pose.hitSide = -dir
+            pose.hitSide = -hit
             brain.wakeUp(now)
             brain.force(.ouch, now: now, seconds: 1.7)
-        } else if rub.move(to: hand, dt: dt, body: body) && !dragging {
-            brain.wakeUp(now)
-            brain.force(.petted, now: now, seconds: 0.7)
         }
+        return whip.moving
     }
 
     func step() {
@@ -224,11 +233,9 @@ private final class Pet: NSObject, NSApplicationDelegate {
         let lively = dragging || vy != 0 || now - max(brain.since, popAt, happyAt) < 1.5
         let m = NSEvent.mouseLocation
         if m != lastMouse { movedAt = now; lastMouse = m }
-        var frame = lively ? 0.03 : frameTime(mode)
-        if tool != .none {
-            useTool(m, now, dt)
-            frame = now - movedAt < 0.5 || lash?.moving == true ? 1 / 60 : min(frame, 0.05)
-        }
+        let busy = useMouse(m, now, dt)
+        var frame = lively || busy ? 0.03 : frameTime(mode)
+        if tool == .whip { frame = busy || now - movedAt < 0.5 ? 1 / 60 : min(frame, 0.05) }
         schedule(frame)
 
         if dragging { pose.air = true } else { fall(now, dt) }
@@ -302,7 +309,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.translateBy(x: toolPanel.frame.width / 2, y: toolPanel.frame.height / 2)
         context.scaleBy(x: zoom, y: zoom)
-        if let lash { figure.drawWhip(context, lash) } else if tool == .hand { figure.drawHand(context) }
+        if let lash { figure.drawWhip(context, lash) }
     }
 
     // ---------- Menue ----------

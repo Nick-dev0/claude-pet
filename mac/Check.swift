@@ -99,7 +99,7 @@ enum Check {
 
         var rub = Rub(), petted = false
         swing(-30, 30, 60, -40) { petted = rub.move(to: $0, dt: 1 / 60, body: body) || petted }
-        expect("Hand neben der Figur", false, petted)
+        expect("Maus neben der Figur", false, petted)
         for i in 0..<4 { swing(i % 2 == 0 ? -5 : 5, i % 2 == 0 ? 5 : -5, 40) { petted = rub.move(to: $0, dt: 1 / 60, body: body) || petted } }
         expect("Reiben streichelt", true, petted)
         for _ in 0..<60 { petted = rub.move(to: CGPoint(x: 0, y: -14), dt: 1 / 60, body: body) }
@@ -143,7 +143,6 @@ enum Check {
                 swing(60, 0, 250, 0) { _ = lash.move(to: $0, dt: 1 / 60, body: .zero) }
                 figure.drawWhip(g, lash)
             }
-            if p.mode == .petted { figure.drawHand(g) }
             g.restoreGState()
         }
         let png = NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!

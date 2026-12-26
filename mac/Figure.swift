@@ -5,7 +5,7 @@ import AppKit
 
 enum Mode: Int, CaseIterable { case idle, walk, couch, sleep, coffee, dance, dizzy, hello, think, code, build, read, web, wait, done, ouch, petted }
 enum Hat: Int, CaseIterable { case auto, none, santa, nightcap, helmet, explorer, scholar, party, wizard, crown, headphones }
-enum Tool: Int { case none, whip, hand }
+enum Tool: Int { case none, whip }
 enum Eyes { case open, closed, happy, cross, squeezed }
 
 struct Pose {
@@ -437,9 +437,9 @@ final class Figure {
         }
     }
 
-    // ---------- Werkzeuge des Nutzers ----------
+    // ---------- Peitsche ----------
 
-    // Beide zeichnen um den Mauszeiger herum, der im Ursprung liegt.
+    // Zeichnet um den Mauszeiger herum, der im Ursprung liegt.
     func drawWhip(_ context: CGContext, _ w: Lash) {
         g = context
         push {
@@ -459,26 +459,6 @@ final class Figure {
             line(ink, 1.5, w.grip.x, w.grip.y, top.x, top.y)
             line(0x6B4226, 1.05, w.grip.x, w.grip.y, top.x, top.y)
             line(0xF2C14E, 1.05, top.x, top.y, top.x, top.y)
-        }
-    }
-
-    func drawHand(_ context: CGContext) {
-        g = context
-        push {
-            scaleBy(Self.u, Self.u)
-            g.setLineJoin(.round)
-            g.setLineCap(.round)
-            box(0x4AA3DF, -2, -4.4, 4, 1.8, 0.6)
-            // Erst alle Konturen, dann alle Flaechen, damit die Hand ein Stueck ist.
-            for pass in 0..<2 {
-                func finger(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) {
-                    line(pass == 0 ? ink : white, pass == 0 ? 1.55 : 1.1, x1, y1, x2, y2)
-                }
-                finger(-2, -0.8, -3.5, 0.6)
-                for i in 0..<4 { let x = -1.65 + Double(i) * 1.1; finger(x, 0, x * 1.15, i == 1 || i == 2 ? 2.5 : 2) }
-                let grow = pass == 0 ? 0.22 : 0
-                rounded(pass == 0 ? ink : white, -2.2 - grow, -2.8 - grow, 4.4 + 2 * grow, 3.4 + 2 * grow, 1)
-            }
         }
     }
 

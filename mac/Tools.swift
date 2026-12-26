@@ -1,4 +1,4 @@
-// Peitsche und Streichelhand: reine Rechnung ohne Fenster, damit Check.swift sie pruefen kann.
+// Peitsche und Streicheln: reine Rechnung ohne Fenster, damit Check.swift sie pruefen kann.
 // Einheiten sind Figur-Pixel, y nach unten.
 import AppKit
 
