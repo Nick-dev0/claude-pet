@@ -60,6 +60,8 @@ private final class Pet: NSObject, NSApplicationDelegate {
     static let hatNames = ["Automatisch (passend zur Tätigkeit)", "Ohne", "Weihnachtsmütze", "Schlafmütze", "Bauhelm", "Entdeckerhut", "Doktorhut", "Partyhut", "Zauberhut", "Krone", "Kopfhörer"]
     static let colorNames = ["Claude-Orange", "Himmelblau", "Mint", "Lila", "Rosa", "Graphit"]
     static let colors: [UInt32] = [0xD97757, 0x5B9BD5, 0x55B58F, 0x9A7BC8, 0xE58AA5, 0x7A808C]
+    static let sizeNames = ["Klein", "Normal", "Groß", "Riesig"]
+    static let sizes = [0.7, 1, 1.5, 2]
     static let actNames = ["Aufs Sofa legen", "Schlafen", "Kaffee trinken", "Tanzen", "Herumlaufen", "Winken und feiern", "Am Laptop tippen", "Hämmern", "Lesen", "Im Web suchen", "Nachdenken"]
     static let acts: [Mode] = [.couch, .sleep, .coffee, .dance, .walk, .done, .code, .build, .read, .web, .think]
 
@@ -71,13 +73,16 @@ private final class Pet: NSObject, NSApplicationDelegate {
     var timer: Timer?
     var hat: Hat
     var colorIndex: Int
+    var sizeIndex: Int
     // Position der linken oberen Ecke, y nach unten ab Oberkante des Hauptbildschirms.
     var x = 0.0, y = 0.0, vy = 0.0, last = 0.0, popAt = 0.0, happyAt = -9.0, fromX = 0.0, fromY = 0.0
     var grabbedAt = NSPoint.zero
     var dragging = false
     var mode = Mode.idle
     let started = ProcessInfo.processInfo.systemUptime
-    let width = Figure.cols * Figure.u, height = Figure.rows * Figure.u
+    var zoom: Double { Self.sizes[sizeIndex] }
+    var width: Double { Figure.cols * Figure.u * zoom }
+    var height: Double { Figure.rows * Figure.u * zoom }
 
     var now: Double { ProcessInfo.processInfo.systemUptime - started }
     var screenHeight: Double { Double(NSScreen.screens.first?.frame.height ?? 0) }
@@ -93,6 +98,8 @@ private final class Pet: NSObject, NSApplicationDelegate {
         let c = saved.integer(forKey: "color")
         colorIndex = Self.colors.indices.contains(c) ? c : 0
         figure = Figure(Self.colors[colorIndex])
+        let size = saved.object(forKey: "size") as? Int ?? 1
+        sizeIndex = Self.sizes.indices.contains(size) ? size : 1
         super.init()
     }
 
@@ -191,7 +198,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
 
     func fall(_ now: Double, _ dt: Double) {
         let area = area
-        let floor = area.bottom - height, low = area.left - 3 * Figure.u, high = area.right - width + 3 * Figure.u
+        let floor = area.bottom - height, low = area.left - 3 * Figure.u * zoom, high = area.right - width + 3 * Figure.u * zoom
 
         if vy < 0 || y < floor - 0.5 {
             vy += 2600 * dt
@@ -234,7 +241,9 @@ private final class Pet: NSObject, NSApplicationDelegate {
     }
 
     func draw() {
-        if let context = NSGraphicsContext.current?.cgContext { figure.draw(context, pose) }
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.scaleBy(x: zoom, y: zoom)
+        figure.draw(context, pose)
     }
 
     // ---------- Menue ----------
@@ -253,6 +262,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         }
         submenu("Outfit", Self.hatNames, hat.rawValue, #selector(pickHat))
         submenu("Farbe", Self.colorNames, colorIndex, #selector(pickColor))
+        submenu("Größe", Self.sizeNames, sizeIndex, #selector(pickSize))
         submenu("Mach mal …", Self.actNames, -1, #selector(pickAct))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
@@ -268,6 +278,17 @@ private final class Pet: NSObject, NSApplicationDelegate {
         colorIndex = item.tag
         figure.setColor(Self.colors[item.tag])
         UserDefaults.standard.set(item.tag, forKey: "color")
+    }
+
+    @objc func pickSize(_ item: NSMenuItem) {
+        // Die Fuesse bleiben, wo sie sind: unten und waagerecht mittig.
+        let middle = x + width / 2, bottom = y + height
+        sizeIndex = item.tag
+        x = middle - width / 2
+        y = bottom - height
+        panel.setContentSize(NSSize(width: width, height: height))
+        place()
+        UserDefaults.standard.set(item.tag, forKey: "size")
     }
 
     @objc func pickAct(_ item: NSMenuItem) {

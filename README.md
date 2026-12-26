@@ -73,6 +73,8 @@ Die Hooks sind dieselben wie oben, nur mit diesem Befehl (`<name>` anpassen):
 ]
 ```
 
+Unter macOS lässt sich im Rechtsklick-Menü zusätzlich die Größe wählen (Klein, Normal, Groß, Riesig).
+
 **Autostart (optional):** Systemeinstellungen → Allgemein → Anmeldeobjekte → `ClaudePet.app` hinzufügen.
 
 ## Grenzen
