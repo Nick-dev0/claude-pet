@@ -14,10 +14,7 @@ struct Pose {
     var t = 0.0, since = 0.0, lookX = 0.0, lookY = 0.0, squash = 0.0, scale = 1.0, happyAge = -1.0
     var dir = 1.0
     var air = false
-    // Werkzeug des Nutzers: Lage in Figur-Pixeln, Zeit seit dem letzten Einsatz und von welcher Seite er kam.
-    var tool = Tool.none
-    var toolX = 0.0, toolY = 0.0, toolAge = 99.0, toolSide = 1.0
-    var toolVisible = false
+    var hitAge = 99.0, hitSide = 1.0   // letzter Peitschenhieb: Zeit seitdem und von welcher Seite er kam
 }
 
 private let ink: UInt32 = 0x2B211D, white: UInt32 = 0xFFFFFF, cloth: UInt32 = 0x4E7F86
@@ -34,8 +31,6 @@ private func color(_ c: UInt32) -> CGColor {
 final class Figure {
     static let u = 6.0, cols = 30.0, rows = 25.0
     static let ground = rows - 2 / 3.0
-
-    static let whipHit = 0.2, whipTime = 0.6, petTime = 2.2   // Sekunden: Treffer, ganzer Schlag, Streicheln
 
     private var skin: CGGradient!
     private var edge: UInt32 = 0
@@ -76,8 +71,6 @@ final class Figure {
                 if lying { self.lying(p) } else { standing(p) }
             }
             if p.happyAge >= 0 { text("\u{2665}", 0xF0506E, 0, -16.5 - p.happyAge * 4, 3.2 + p.happyAge, 1 - p.happyAge / 1.4) }
-            if p.tool == .whip && (p.toolVisible || p.toolAge < Self.whipTime) { whip(p) }
-            if p.tool == .hand && (p.toolVisible || p.toolAge < Self.petTime) { hand(p) }
         }
     }
 
@@ -91,7 +84,7 @@ final class Figure {
         let m = p.air ? Mode.idle : p.mode
         let hit = (t * 1.5).truncatingRemainder(dividingBy: 1)
         var sip = 0.0
-        let pain = p.toolAge - Self.whipHit   // ab 0 sitzt der Schlag
+        let pain = p.hitAge
 
         if p.air {
             armL = 60 + 10 * sin(t * 22); armR = 60 - 10 * sin(t * 22)
@@ -135,18 +128,14 @@ final class Figure {
             case .done:
                 armR = 52 + 30 * sin(t * 11); armL = 14; hop = abs(sin(t * 5)) * 0.8; eyes = .happy
             case .ouch:
-                if pain < 0 {   // sieht die Peitsche kommen
-                    lx = p.toolSide; ly = -1; armL = 20; armR = 20; sy = 0.94
-                } else {
-                    let shock = exp(-pain * 3)
-                    lean = -p.toolSide * 16 * shock * cos(pain * 13)
-                    hop = 3 * shock * abs(sin(pain * 9))
-                    armL = 45 + 25 * sin(pain * 34); armR = 45 - 25 * sin(pain * 34)
-                    for i in 0..<4 { lift[i] = shock * (0.6 + 0.6 * sin(pain * 30 + Double(i) * .pi)) }
-                    eyes = .squeezed
-                }
+                let shock = exp(-pain * 3)
+                lean = -p.hitSide * 16 * shock * cos(pain * 13)
+                hop = 3 * shock * abs(sin(pain * 9))
+                armL = 45 + 25 * sin(pain * 34); armR = 45 - 25 * sin(pain * 34)
+                for i in 0..<4 { lift[i] = shock * (0.6 + 0.6 * sin(pain * 30 + Double(i) * .pi)) }
+                eyes = .squeezed
             case .petted:
-                lean = 4 * sin(p.toolAge * 7); sy = 0.95 + 0.025 * sin(p.toolAge * 14)
+                lean = 4 * sin(t * 7); sy = 0.95 + 0.025 * sin(t * 14)
                 armL = 10 + 6 * sin(t * 7); armR = 10 - 6 * sin(t * 7); eyes = .happy
             case .couch, .sleep: break
             }
@@ -159,7 +148,7 @@ final class Figure {
             rotate(lean)
             scaleBy(1 + p.squash * 0.22, sy - p.squash * 0.28)
             body(bob, armL, armR, lift)
-            if m == .ouch && pain >= 0 { welt(p.toolSide, 1 - pain / 1.6) }
+            if m == .ouch { welt(p.hitSide, 1 - pain / 1.6) }
             if m == .petted { for side in [-1.0, 1] { oval(0x70F0506E, side * 4.3, -4.9, 1.1, 0.6) } }
 
             if m == .build { inHand(bob, armR, hammer) }
@@ -188,7 +177,7 @@ final class Figure {
         case .wait: bubble("Schau mal!", p.hat)
         case .done: confetti(p.since); bubble("Fertig!", p.hat)
         case .think: thinkBubble(t)
-        case .ouch: if pain >= 0 { impact(p.toolSide, pain); tears(pain); bubble("Aua!", p.hat) }
+        case .ouch: impact(p.hitSide, pain); tears(pain); bubble("Aua!", p.hat)
         case .petted: float(["\u{2665}"], 0xF0506E, 9, -9, t); float(["\u{2665}"], 0xF78DA7, -9, -8, t + 0.8)
         default: break
         }
@@ -450,42 +439,35 @@ final class Figure {
 
     // ---------- Werkzeuge des Nutzers ----------
 
-    // Der Riemen wird zwischen drei Haltungen ueberblendet: haengen, ausholen, treffen.
-    private func whip(_ p: Pose) {
-        let age = p.toolAge, busy = age < Self.whipTime
-        let side = busy ? p.toolSide : p.toolX < 0 ? -1.0 : 1
-        let back = busy ? smooth(age / 0.12) * (1 - smooth((age - 0.13) / 0.07)) : 0
-        let strike = busy ? smooth((age - 0.13) / 0.07) * (1 - smooth((age - 0.3) / 0.3)) : 0
-        let rest = 1 - back - strike
-        func mix(_ a: Double, _ b: Double, _ c: Double) -> Double { a * rest + b * back + c * strike }
-
+    // Beide zeichnen um den Mauszeiger herum, der im Ursprung liegt.
+    func drawWhip(_ context: CGContext, _ w: Lash) {
+        g = context
         push {
-            scaleBy(side, 1)   // ab hier zeigt +x immer von der Figur weg
-            let hx = mix(min(10.5, p.toolX * side), 11.5, 11), hy = mix(max(-18, min(-6, p.toolY)), -11, -9)
-            let angle = mix(15, 35, -60) * .pi / 180
-            let tx = hx + 3.4 * sin(angle), ty = hy - 3.4 * cos(angle)
-            let sway = 0.5 * sin(p.t * 3)
-            let lash = CGMutablePath()
-            lash.move(to: CGPoint(x: tx, y: ty))
-            lash.addCurve(to: CGPoint(x: mix(tx + 0.6 + sway, 4, -3.5), y: mix(ty + 7.5, -22.5, -5)),
-                          control1: CGPoint(x: mix(tx + 2.4, 14.5, 6), y: mix(ty - 2.4, -19, -13.5)),
-                          control2: CGPoint(x: mix(tx + 3.6 - sway, 10, 1), y: mix(ty + 5, -24, -10)))
+            scaleBy(Self.u, Self.u)
+            move(-w.grip.x, -w.grip.y)
+            g.setLineJoin(.round)
+            g.setLineCap(.round)
+            let lash = CGMutablePath(), p = w.points
+            lash.move(to: p[0])
+            for i in 1..<p.count - 1 {
+                lash.addQuadCurve(to: CGPoint(x: (p[i].x + p[i + 1].x) / 2, y: (p[i].y + p[i + 1].y) / 2), control: p[i])
+            }
+            lash.addLine(to: p[p.count - 1])
             stroke(lash, ink, 0.85)
             stroke(lash, 0x8A5A33, 0.45)
-            line(ink, 1.5, hx, hy, tx, ty)
-            line(0x6B4226, 1.05, hx, hy, tx, ty)
-            line(0xF2C14E, 1.05, tx, ty, tx, ty)
+            let top = w.top
+            line(ink, 1.5, w.grip.x, w.grip.y, top.x, top.y)
+            line(0x6B4226, 1.05, w.grip.x, w.grip.y, top.x, top.y)
+            line(0xF2C14E, 1.05, top.x, top.y, top.x, top.y)
         }
     }
 
-    private func hand(_ p: Pose) {
+    func drawHand(_ context: CGContext) {
+        g = context
         push {
-            if p.toolAge < Self.petTime {
-                move(5 * sin(p.toolAge * 7), -12.6 - 0.5 * cos(p.toolAge * 14))
-                rotate(14 * cos(p.toolAge * 7))
-            } else {
-                move(p.toolX, max(-19, p.toolY))
-            }
+            scaleBy(Self.u, Self.u)
+            g.setLineJoin(.round)
+            g.setLineCap(.round)
             box(0x4AA3DF, -2, -4.4, 4, 1.8, 0.6)
             // Erst alle Konturen, dann alle Flaechen, damit die Hand ein Stueck ist.
             for pass in 0..<2 {

@@ -14,6 +14,7 @@ enum Check {
     static func main() {
         logic()
         screens()
+        tools()
         sheet(CommandLine.arguments[1])
         print(bad == 0 ? "Selbsttest ok" : "\(bad) Fehler")
         exit(Int32(bad))
@@ -77,6 +78,34 @@ enum Check {
         expect("kein Bildschirm", nil, nearestScreen(.zero, []))
     }
 
+    // Zieht ein Werkzeug mit gleichmaessigem Tempo von x1 nach x2.
+    static func swing(_ x1: Double, _ x2: Double, _ speed: Double, _ y: Double = -14, _ use: (CGPoint) -> Void) {
+        let n = max(1, Int(abs(x2 - x1) / speed * 60))
+        for i in 0...n { use(CGPoint(x: x1 + (x2 - x1) * Double(i) / Double(n), y: y)) }
+    }
+
+    static func tools() {
+        let body = CGRect(x: -7, y: -17, width: 14, height: 17)
+        func whip(_ x1: Double, _ x2: Double, _ speed: Double, _ y: Double = -14) -> Double? {
+            var lash = Lash(CGPoint(x: x1, y: y)), hit: Double?
+            swing(x1, x2, speed, y) { hit = hit ?? lash.move(to: $0, dt: 1 / 60, body: body) }
+            for p in lash.points { expect("Riemen bleibt an der Hand", true, hypot(p.x - lash.grip.x, p.y - lash.grip.y) < Lash.reach) }
+            return hit
+        }
+        expect("Hieb nach rechts", 1, whip(-40, 40, 250))
+        expect("Hieb nach links", -1, whip(40, -40, 250))
+        expect("langsam tut nicht weh", nil, whip(-40, 40, 30))
+        expect("daneben", nil, whip(-40, 40, 250, -60))
+
+        var rub = Rub(), petted = false
+        swing(-30, 30, 60, -40) { petted = rub.move(to: $0, dt: 1 / 60, body: body) || petted }
+        expect("Hand neben der Figur", false, petted)
+        for i in 0..<4 { swing(i % 2 == 0 ? -5 : 5, i % 2 == 0 ? 5 : -5, 40) { petted = rub.move(to: $0, dt: 1 / 60, body: body) || petted } }
+        expect("Reiben streichelt", true, petted)
+        for _ in 0..<60 { petted = rub.move(to: CGPoint(x: 0, y: -14), dt: 1 / 60, body: body) }
+        expect("Stillhalten hoert auf", false, petted)
+    }
+
     static func sheet(_ file: String) {
         let cols = 7, w = Figure.cols * Figure.u, h = Figure.rows * Figure.u, zoom = 2.0
         let modes = Mode.allCases, hats = Array(Hat.allCases.dropFirst(2))
@@ -104,11 +133,17 @@ enum Check {
             if p.mode == .read { p.hat = .scholar }
             if p.mode == .web { p.hat = .explorer }
             if p.mode == .done { p.hat = .party }
-            if p.mode == .ouch { p.tool = .whip; p.toolX = 9; p.toolY = -9; p.toolAge = 0.27 }
-            if p.mode == .petted { p.tool = .hand; p.toolAge = 0.8 }
+            if p.mode == .ouch { p.hitAge = 0.1 }
             g.saveGState()
             g.translateBy(x: w * Double(i % cols), y: h * Double(i / cols))
             figure.draw(g, p)
+            g.translateBy(x: w / 2 + 12, y: h - 92)
+            if p.mode == .ouch {
+                var lash = Lash(CGPoint(x: 60, y: 0))
+                swing(60, 0, 250, 0) { _ = lash.move(to: $0, dt: 1 / 60, body: .zero) }
+                figure.drawWhip(g, lash)
+            }
+            if p.mode == .petted { figure.drawHand(g) }
             g.restoreGState()
         }
         let png = NSBitmapImageRep(cgImage: g.makeImage()!).representation(using: .png, properties: [:])!

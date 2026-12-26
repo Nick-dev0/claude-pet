@@ -6,9 +6,9 @@ tmp="${TMPDIR:-/tmp}/ClaudePet"
 app="$HOME/Applications/ClaudePet.app"
 mkdir -p "$tmp"
 
-swiftc -O -parse-as-library -o "$tmp/Check" Figure.swift Brain.swift Check.swift
+swiftc -O -parse-as-library -o "$tmp/Check" Figure.swift Brain.swift Tools.swift Check.swift
 "$tmp/Check" "$tmp/posen.png"
-swiftc -O -parse-as-library -o "$tmp/ClaudePet" Figure.swift Brain.swift ClaudePet.swift
+swiftc -O -parse-as-library -o "$tmp/ClaudePet" Figure.swift Brain.swift Tools.swift ClaudePet.swift
 [ "${1:-}" = "--check" ] && exit 0
 
 mkdir -p "$app/Contents/MacOS"

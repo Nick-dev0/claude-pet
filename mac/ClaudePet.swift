@@ -56,6 +56,12 @@ private final class PetView: NSView {
     override func rightMouseDown(with event: NSEvent) { pet?.showMenu(event) }
 }
 
+private final class ToolView: NSView {
+    weak var pet: Pet?
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) { pet?.drawTool() }
+}
+
 private final class Pet: NSObject, NSApplicationDelegate {
     static let hatNames = ["Automatisch (passend zur Tätigkeit)", "Ohne", "Weihnachtsmütze", "Schlafmütze", "Bauhelm", "Entdeckerhut", "Doktorhut", "Partyhut", "Zauberhut", "Krone", "Kopfhörer"]
     static let colorNames = ["Claude-Orange", "Himmelblau", "Mint", "Lila", "Rosa", "Graphit"]
@@ -71,13 +77,17 @@ private final class Pet: NSObject, NSApplicationDelegate {
     let figure: Figure
     var panel: NSPanel!
     var view: PetView!
+    var toolPanel: NSPanel!   // folgt der Maus ueber alle Bildschirme und laesst Klicks durch
+    var tool = Tool.none
+    var lash: Lash?
+    var rub = Rub()
     var timer: Timer?
     var hat: Hat
     var colorIndex: Int
     var sizeIndex: Int
     // Position der linken oberen Ecke, y nach unten ab Oberkante des Hauptbildschirms.
-    var x = 0.0, y = 0.0, vy = 0.0, last = 0.0, popAt = 0.0, happyAt = -9.0, toolAt = -99.0, fromX = 0.0, fromY = 0.0
-    var grabbedAt = NSPoint.zero
+    var x = 0.0, y = 0.0, vy = 0.0, last = 0.0, popAt = 0.0, happyAt = -9.0, hitAt = -99.0, movedAt = -9.0, fromX = 0.0, fromY = 0.0
+    var grabbedAt = NSPoint.zero, lastMouse = NSPoint.zero
     var dragging = false
     var mode = Mode.idle
     let started = ProcessInfo.processInfo.systemUptime
@@ -109,17 +119,14 @@ private final class Pet: NSObject, NSApplicationDelegate {
         x = area.right - width * 1.3
         y = area.bottom - height
 
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-                        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.level = .statusBar
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        view = PetView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        view = PetView()
         view.pet = self
-        panel.contentView = view
+        panel = makePanel(view)
+        panel.setContentSize(NSSize(width: width, height: height))
+        let toolView = ToolView()
+        toolView.pet = self
+        toolPanel = makePanel(toolView)
+        toolPanel.ignoresMouseEvents = true
         place()
         panel.orderFrontRegardless()
 
@@ -127,6 +134,18 @@ private final class Pet: NSObject, NSApplicationDelegate {
                                                             suspensionBehavior: .deliverImmediately)
         brain.force(.hello, now: now, seconds: 4)
         schedule(0.03)
+    }
+
+    func makePanel(_ content: NSView) -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .statusBar
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.contentView = content
+        return panel
     }
 
     @objc func receive(_ note: Notification) {
@@ -167,12 +186,28 @@ private final class Pet: NSObject, NSApplicationDelegate {
         guard dragging else { return }
         dragging = false
         brain.wakeUp(now)
-        guard abs(x - fromX) + abs(y - fromY) < 3 else { return }
-        if pose.tool == .none { happyAt = now; vy = -480; return }   // angestupst
-        toolAt = now
-        pose.toolSide = pose.toolX < 0 ? -1 : 1
-        if pose.tool == .whip { brain.force(.ouch, now: now, seconds: 1.9) }
-        else { brain.force(.petted, now: now, seconds: Figure.petTime) }
+        if abs(x - fromX) + abs(y - fromY) < 3 { happyAt = now; vy = -480 }   // angestupst
+    }
+
+    // Peitsche und Hand wirken allein durch die Mausbewegung, ohne Klick.
+    func useTool(_ m: NSPoint, _ now: Double, _ dt: Double) {
+        let k = Figure.u * zoom, half = (Lash.reach + 1) * k
+        toolPanel.setFrame(NSRect(x: m.x - half, y: m.y - half, width: 2 * half, height: 2 * half), display: false)
+        toolPanel.contentView?.needsDisplay = true
+        let hand = CGPoint(x: m.x / k, y: (screenHeight - m.y) / k)
+        let body = CGRect(x: (x + width / 2) / k - 7, y: y / k + Figure.ground - 17, width: 14, height: 17)
+
+        if tool == .whip {
+            if lash == nil { lash = Lash(hand) }
+            guard let dir = lash?.move(to: hand, dt: dt, body: body), !dragging, now - hitAt > 0.3 else { return }
+            hitAt = now
+            pose.hitSide = -dir
+            brain.wakeUp(now)
+            brain.force(.ouch, now: now, seconds: 1.7)
+        } else if rub.move(to: hand, dt: dt, body: body) && !dragging {
+            brain.wakeUp(now)
+            brain.force(.petted, now: now, seconds: 0.7)
+        }
     }
 
     func step() {
@@ -185,11 +220,13 @@ private final class Pet: NSObject, NSApplicationDelegate {
         // Ruhige Posen kommen mit weniger Bildern aus, das spart Strom.
         let lively = dragging || vy != 0 || now - max(brain.since, popAt, happyAt) < 1.5
         let m = NSEvent.mouseLocation
-        pose.toolX = ((m.x - x) / zoom / Figure.u) - Figure.cols / 2
-        pose.toolY = ((screenHeight - m.y - y) / zoom / Figure.u) - Figure.ground
-        pose.toolAge = now - toolAt
-        pose.toolVisible = !dragging && panel.frame.contains(m)
-        schedule(lively || pose.tool != .none && pose.toolVisible ? 0.03 : frameTime(mode))
+        if m != lastMouse { movedAt = now; lastMouse = m }
+        var frame = lively ? 0.03 : frameTime(mode)
+        if tool != .none {
+            useTool(m, now, dt)
+            frame = now - movedAt < 0.5 || lash?.moving == true ? 1 / 60 : min(frame, 0.05)
+        }
+        schedule(frame)
 
         if dragging { pose.air = true } else { fall(now, dt) }
 
@@ -200,6 +237,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         pose.mode = mode
         pose.t = now
         pose.since = now - brain.since
+        pose.hitAge = now - hitAt
         pose.squash *= exp(-dt * 9)
         pose.scale = max(0.01, Figure.back((now - popAt) / 0.5))
         pose.happyAge = now - happyAt < 1.4 ? now - happyAt : -1
@@ -257,6 +295,13 @@ private final class Pet: NSObject, NSApplicationDelegate {
         figure.draw(context, pose)
     }
 
+    func drawTool() {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.translateBy(x: toolPanel.frame.width / 2, y: toolPanel.frame.height / 2)
+        context.scaleBy(x: zoom, y: zoom)
+        if let lash { figure.drawWhip(context, lash) } else if tool == .hand { figure.drawHand(context) }
+    }
+
     // ---------- Menue ----------
 
     func showMenu(_ event: NSEvent) {
@@ -274,7 +319,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         submenu("Outfit", Self.hatNames, hat.rawValue, #selector(pickHat))
         submenu("Farbe", Self.colorNames, colorIndex, #selector(pickColor))
         submenu("Größe", Self.sizeNames, sizeIndex, #selector(pickSize))
-        submenu("Werkzeug", Self.toolNames, pose.tool.rawValue, #selector(pickTool))
+        submenu("Werkzeug", Self.toolNames, tool.rawValue, #selector(pickTool))
         submenu("Mach mal …", Self.actNames, -1, #selector(pickAct))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
@@ -296,6 +341,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         // Die Fuesse bleiben, wo sie sind: unten und waagerecht mittig.
         let middle = x + width / 2, bottom = y + height
         sizeIndex = item.tag
+        lash = nil   // rechnet in Figur-Pixeln, die jetzt anders gross sind
         x = middle - width / 2
         y = bottom - height
         panel.setContentSize(NSSize(width: width, height: height))
@@ -304,8 +350,10 @@ private final class Pet: NSObject, NSApplicationDelegate {
     }
 
     @objc func pickTool(_ item: NSMenuItem) {
-        pose.tool = Tool(rawValue: item.tag) ?? .none
-        toolAt = -99
+        tool = Tool(rawValue: item.tag) ?? .none
+        lash = nil
+        rub = Rub()
+        if tool == .none { toolPanel.orderOut(nil) } else { toolPanel.orderFrontRegardless() }
     }
 
     @objc func pickAct(_ item: NSMenuItem) {
