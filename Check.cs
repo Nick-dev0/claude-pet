@@ -20,6 +20,7 @@ static class Check
     static int Main(string[] args)
     {
         Logic();
+        Tools();
         Sheet(args[0]);
         Console.WriteLine(bad == 0 ? "Selbsttest ok" : bad + " Fehler");
         return bad;
@@ -59,10 +60,51 @@ static class Check
         b.WakeUp(50);
         Is("angestupst steht auf", Mode.Idle, b.Decide(50));
 
+        b.Force(Mode.Sleep, 60, 20);
+        Is("schlaeft", Mode.Sleep, b.Decide(60));
+        b.WakeUp(61);
+        b.Force(Mode.Ouch, 61, 1.7);
+        Is("Peitsche weckt auf", Mode.Ouch, b.Decide(61));
+        Is("danach nicht weiterschlafen", false, b.Decide(63) == Mode.Sleep);
+
         var c = new Brain();
         Tool(c, "Bash", 1, 0);
         c.Decide(0);
         Is("tote Sitzung verfaellt", false, c.Decide(901) == Mode.Build);
+    }
+
+    // Bewegt die Maus mit gleichmaessigem Tempo von x1 nach x2.
+    static void Swing(double x1, double x2, double speed, double y, Action<Point> use)
+    {
+        int n = Math.Max(1, (int)(Math.Abs(x2 - x1) / speed * 60));
+        for (int i = 0; i <= n; i++) use(new Point(x1 + (x2 - x1) * i / n, y));
+    }
+
+    static void Tools()
+    {
+        var body = new Rect(-7, -17, 14, 17);
+        Func<double, double, double, double, int> whip = (x1, x2, speed, y) =>
+        {
+            var lash = new Lash(new Point(x1, y));
+            int hit = 0;
+            Swing(x1, x2, speed, y, p => { int h = lash.Move(p, 1 / 60.0, body); if (hit == 0) hit = h; });
+            foreach (Point p in lash.Points) Is("Riemen bleibt an der Hand", true, (p - lash.Grip).Length < Lash.Reach);
+            return hit;
+        };
+        Is("Hieb nach rechts", 1, whip(-40, 40, 250, -14));
+        Is("Hieb nach links", -1, whip(40, -40, 250, -14));
+        Is("langsam tut nicht weh", 0, whip(-40, 40, 30, -14));
+        Is("daneben", 0, whip(-40, 40, 250, -60));
+
+        var rub = new Rub();
+        bool petted = false;
+        Action<Point> stroke = p => petted |= rub.Move(p, 1 / 60.0, body);
+        Swing(-30, 30, 60, -40, stroke);
+        Is("Maus neben der Figur", false, petted);
+        for (int i = 0; i < 4; i++) Swing(i % 2 == 0 ? -5 : 5, i % 2 == 0 ? 5 : -5, 40, -14, stroke);
+        Is("Reiben streichelt", true, petted);
+        for (int i = 0; i < 60; i++) petted = rub.Move(new Point(0, -14), 1 / 60.0, body);
+        Is("Stillhalten hoert auf", false, petted);
     }
 
     static void Sheet(string file)
@@ -90,8 +132,17 @@ static class Check
                 if (p.Mode == Mode.Read) p.Hat = Hat.Scholar;
                 if (p.Mode == Mode.Web) p.Hat = Hat.Explorer;
                 if (p.Mode == Mode.Done) p.Hat = Hat.Party;
+                if (p.Mode == Mode.Ouch) p.HitAge = 0.1;
                 dc.PushTransform(new TranslateTransform(w * (i % cols), h * (i / cols)));
                 fig.Draw(dc, p);
+                if (p.Mode == Mode.Ouch)
+                {
+                    var lash = new Lash(new Point(60, 0));
+                    Swing(60, 0, 250, 0, at => lash.Move(at, 1 / 60.0, Rect.Empty));
+                    dc.PushTransform(new TranslateTransform(w / 2 + 12, h - 92));
+                    Figure.DrawWhip(dc, lash);
+                    dc.Pop();
+                }
                 dc.Pop();
             }
         }
