@@ -3,9 +3,10 @@
 // Erwartet einen Kontext mit y nach unten (gespiegelte NSView).
 import AppKit
 
-enum Mode: Int, CaseIterable { case idle, walk, couch, sleep, coffee, dance, dizzy, hello, think, code, build, read, web, wait, done }
+enum Mode: Int, CaseIterable { case idle, walk, couch, sleep, coffee, dance, dizzy, hello, think, code, build, read, web, wait, done, ouch, petted }
 enum Hat: Int, CaseIterable { case auto, none, santa, nightcap, helmet, explorer, scholar, party, wizard, crown, headphones }
-enum Eyes { case open, closed, happy, cross }
+enum Tool: Int { case none, whip, hand }
+enum Eyes { case open, closed, happy, cross, squeezed }
 
 struct Pose {
     var mode = Mode.idle
@@ -13,6 +14,10 @@ struct Pose {
     var t = 0.0, since = 0.0, lookX = 0.0, lookY = 0.0, squash = 0.0, scale = 1.0, happyAge = -1.0
     var dir = 1.0
     var air = false
+    // Werkzeug des Nutzers: Lage in Figur-Pixeln, Zeit seit dem letzten Einsatz und von welcher Seite er kam.
+    var tool = Tool.none
+    var toolX = 0.0, toolY = 0.0, toolAge = 99.0, toolSide = 1.0
+    var toolVisible = false
 }
 
 private let ink: UInt32 = 0x2B211D, white: UInt32 = 0xFFFFFF, cloth: UInt32 = 0x4E7F86
@@ -28,7 +33,9 @@ private func color(_ c: UInt32) -> CGColor {
 
 final class Figure {
     static let u = 6.0, cols = 30.0, rows = 25.0
-    private static let ground = rows - 2 / 3.0
+    static let ground = rows - 2 / 3.0
+
+    static let whipHit = 0.2, whipTime = 0.6, petTime = 2.2   // Sekunden: Treffer, ganzer Schlag, Streicheln
 
     private var skin: CGGradient!
     private var edge: UInt32 = 0
@@ -69,6 +76,8 @@ final class Figure {
                 if lying { self.lying(p) } else { standing(p) }
             }
             if p.happyAge >= 0 { text("\u{2665}", 0xF0506E, 0, -16.5 - p.happyAge * 4, 3.2 + p.happyAge, 1 - p.happyAge / 1.4) }
+            if p.tool == .whip && (p.toolVisible || p.toolAge < Self.whipTime) { whip(p) }
+            if p.tool == .hand && (p.toolVisible || p.toolAge < Self.petTime) { hand(p) }
         }
     }
 
@@ -82,6 +91,7 @@ final class Figure {
         let m = p.air ? Mode.idle : p.mode
         let hit = (t * 1.5).truncatingRemainder(dividingBy: 1)
         var sip = 0.0
+        let pain = p.toolAge - Self.whipHit   // ab 0 sitzt der Schlag
 
         if p.air {
             armL = 60 + 10 * sin(t * 22); armR = 60 - 10 * sin(t * 22)
@@ -124,6 +134,20 @@ final class Figure {
                 hop = w < 0.9 ? abs(sin(w / 0.45 * .pi)) * 1.4 : 0; armL = 55 + 18 * sin(t * 14); armR = armL
             case .done:
                 armR = 52 + 30 * sin(t * 11); armL = 14; hop = abs(sin(t * 5)) * 0.8; eyes = .happy
+            case .ouch:
+                if pain < 0 {   // sieht die Peitsche kommen
+                    lx = p.toolSide; ly = -1; armL = 20; armR = 20; sy = 0.94
+                } else {
+                    let shock = exp(-pain * 3)
+                    lean = -p.toolSide * 16 * shock * cos(pain * 13)
+                    hop = 3 * shock * abs(sin(pain * 9))
+                    armL = 45 + 25 * sin(pain * 34); armR = 45 - 25 * sin(pain * 34)
+                    for i in 0..<4 { lift[i] = shock * (0.6 + 0.6 * sin(pain * 30 + Double(i) * .pi)) }
+                    eyes = .squeezed
+                }
+            case .petted:
+                lean = 4 * sin(p.toolAge * 7); sy = 0.95 + 0.025 * sin(p.toolAge * 14)
+                armL = 10 + 6 * sin(t * 7); armR = 10 - 6 * sin(t * 7); eyes = .happy
             case .couch, .sleep: break
             }
         }
@@ -135,6 +159,8 @@ final class Figure {
             rotate(lean)
             scaleBy(1 + p.squash * 0.22, sy - p.squash * 0.28)
             body(bob, armL, armR, lift)
+            if m == .ouch && pain >= 0 { welt(p.toolSide, 1 - pain / 1.6) }
+            if m == .petted { for side in [-1.0, 1] { oval(0x70F0506E, side * 4.3, -4.9, 1.1, 0.6) } }
 
             if m == .build { inHand(bob, armR, hammer) }
             if m == .coffee { inHand(bob, armR, mug) }
@@ -162,6 +188,8 @@ final class Figure {
         case .wait: bubble("Schau mal!", p.hat)
         case .done: confetti(p.since); bubble("Fertig!", p.hat)
         case .think: thinkBubble(t)
+        case .ouch: if pain >= 0 { impact(p.toolSide, pain); tears(pain); bubble("Aua!", p.hat) }
+        case .petted: float(["\u{2665}"], 0xF0506E, 9, -9, t); float(["\u{2665}"], 0xF78DA7, -9, -8, t + 0.8)
         default: break
         }
     }
@@ -274,6 +302,9 @@ final class Figure {
             case .cross:
                 line(ink, 0.42, x - 0.7, y - 0.7, x + 0.7, y + 0.7)
                 line(ink, 0.42, x - 0.7, y + 0.7, x + 0.7, y - 0.7)
+            case .squeezed:   // > <
+                line(ink, 0.42, x + side * 0.8, y - 0.8, x - side * 0.6, y)
+                line(ink, 0.42, x - side * 0.6, y, x + side * 0.8, y + 0.8)
             }
         }
     }
@@ -414,6 +445,82 @@ final class Figure {
         for i in 0..<5 {
             let a = -Double.pi * (0.15 + 0.175 * Double(i)), r = 0.8 + 2 * s
             line(0xF5C026, 0.35, 11.8 + cos(a) * r, -3.8 + sin(a) * r, 11.8 + cos(a) * (r + 0.9), -3.8 + sin(a) * (r + 0.9))
+        }
+    }
+
+    // ---------- Werkzeuge des Nutzers ----------
+
+    // Der Riemen wird zwischen drei Haltungen ueberblendet: haengen, ausholen, treffen.
+    private func whip(_ p: Pose) {
+        let age = p.toolAge, busy = age < Self.whipTime
+        let side = busy ? p.toolSide : p.toolX < 0 ? -1.0 : 1
+        let back = busy ? smooth(age / 0.12) * (1 - smooth((age - 0.13) / 0.07)) : 0
+        let strike = busy ? smooth((age - 0.13) / 0.07) * (1 - smooth((age - 0.3) / 0.3)) : 0
+        let rest = 1 - back - strike
+        func mix(_ a: Double, _ b: Double, _ c: Double) -> Double { a * rest + b * back + c * strike }
+
+        push {
+            scaleBy(side, 1)   // ab hier zeigt +x immer von der Figur weg
+            let hx = mix(min(10.5, p.toolX * side), 11.5, 11), hy = mix(max(-18, min(-6, p.toolY)), -11, -9)
+            let angle = mix(15, 35, -60) * .pi / 180
+            let tx = hx + 3.4 * sin(angle), ty = hy - 3.4 * cos(angle)
+            let sway = 0.5 * sin(p.t * 3)
+            let lash = CGMutablePath()
+            lash.move(to: CGPoint(x: tx, y: ty))
+            lash.addCurve(to: CGPoint(x: mix(tx + 0.6 + sway, 4, -3.5), y: mix(ty + 7.5, -22.5, -5)),
+                          control1: CGPoint(x: mix(tx + 2.4, 14.5, 6), y: mix(ty - 2.4, -19, -13.5)),
+                          control2: CGPoint(x: mix(tx + 3.6 - sway, 10, 1), y: mix(ty + 5, -24, -10)))
+            stroke(lash, ink, 0.85)
+            stroke(lash, 0x8A5A33, 0.45)
+            line(ink, 1.5, hx, hy, tx, ty)
+            line(0x6B4226, 1.05, hx, hy, tx, ty)
+            line(0xF2C14E, 1.05, tx, ty, tx, ty)
+        }
+    }
+
+    private func hand(_ p: Pose) {
+        push {
+            if p.toolAge < Self.petTime {
+                move(5 * sin(p.toolAge * 7), -12.6 - 0.5 * cos(p.toolAge * 14))
+                rotate(14 * cos(p.toolAge * 7))
+            } else {
+                move(p.toolX, max(-19, p.toolY))
+            }
+            box(0x4AA3DF, -2, -4.4, 4, 1.8, 0.6)
+            // Erst alle Konturen, dann alle Flaechen, damit die Hand ein Stueck ist.
+            for pass in 0..<2 {
+                func finger(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) {
+                    line(pass == 0 ? ink : white, pass == 0 ? 1.55 : 1.1, x1, y1, x2, y2)
+                }
+                finger(-2, -0.8, -3.5, 0.6)
+                for i in 0..<4 { let x = -1.65 + Double(i) * 1.1; finger(x, 0, x * 1.15, i == 1 || i == 2 ? 2.5 : 2) }
+                let grow = pass == 0 ? 0.22 : 0
+                rounded(pass == 0 ? ink : white, -2.2 - grow, -2.8 - grow, 4.4 + 2 * grow, 3.4 + 2 * grow, 1)
+            }
+        }
+    }
+
+    private func welt(_ side: Double, _ strength: Double) {
+        if strength <= 0 { return }
+        let c = UInt32(200 * min(1, strength)) << 24 | 0xB3202A
+        line(c, 0.55, side * 4.6, -4.7, -side * 1.6, -3.1)
+    }
+
+    private func impact(_ side: Double, _ age: Double) {
+        let s = age / 0.3
+        if s > 1 { return }
+        for i in 0..<8 {
+            let a = Double(i) * .pi / 4 + 0.3, r = 1 + 2.6 * s
+            line(0xF5C026, 0.5, side * 2 + cos(a) * r, -5 + sin(a) * r, side * 2 + cos(a) * (r + 1.5), -5 + sin(a) * (r + 1.5))
+        }
+    }
+
+    private func tears(_ age: Double) {
+        for i in 0..<6 {
+            let s = age * 1.5 - Double(i / 2) * 0.35
+            if s < 0 || s > 1 { continue }
+            let side = i % 2 == 0 ? -1.0 : 1
+            oval(0x7CC4F0, side * (4.6 + 6 * s), -7.5 - 5 * s + 11 * s * s, 0.45, 0.6, stroke: 0.18)
         }
     }
 

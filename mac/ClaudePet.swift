@@ -62,6 +62,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
     static let colors: [UInt32] = [0xD97757, 0x5B9BD5, 0x55B58F, 0x9A7BC8, 0xE58AA5, 0x7A808C]
     static let sizeNames = ["Klein", "Normal", "Groß", "Riesig"]
     static let sizes = [0.7, 1, 1.5, 2]
+    static let toolNames = ["Nichts", "Peitsche", "Streichelhand"]
     static let actNames = ["Aufs Sofa legen", "Schlafen", "Kaffee trinken", "Tanzen", "Herumlaufen", "Winken und feiern", "Am Laptop tippen", "Hämmern", "Lesen", "Im Web suchen", "Nachdenken"]
     static let acts: [Mode] = [.couch, .sleep, .coffee, .dance, .walk, .done, .code, .build, .read, .web, .think]
 
@@ -75,7 +76,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
     var colorIndex: Int
     var sizeIndex: Int
     // Position der linken oberen Ecke, y nach unten ab Oberkante des Hauptbildschirms.
-    var x = 0.0, y = 0.0, vy = 0.0, last = 0.0, popAt = 0.0, happyAt = -9.0, fromX = 0.0, fromY = 0.0
+    var x = 0.0, y = 0.0, vy = 0.0, last = 0.0, popAt = 0.0, happyAt = -9.0, toolAt = -99.0, fromX = 0.0, fromY = 0.0
     var grabbedAt = NSPoint.zero
     var dragging = false
     var mode = Mode.idle
@@ -166,7 +167,12 @@ private final class Pet: NSObject, NSApplicationDelegate {
         guard dragging else { return }
         dragging = false
         brain.wakeUp(now)
-        if abs(x - fromX) + abs(y - fromY) < 3 { happyAt = now; vy = -480 }   // angestupst
+        guard abs(x - fromX) + abs(y - fromY) < 3 else { return }
+        if pose.tool == .none { happyAt = now; vy = -480; return }   // angestupst
+        toolAt = now
+        pose.toolSide = pose.toolX < 0 ? -1 : 1
+        if pose.tool == .whip { brain.force(.ouch, now: now, seconds: 1.9) }
+        else { brain.force(.petted, now: now, seconds: Figure.petTime) }
     }
 
     func step() {
@@ -178,11 +184,15 @@ private final class Pet: NSObject, NSApplicationDelegate {
         if mode == .walk && before != .walk { pose.dir = Bool.random() ? 1 : -1 }
         // Ruhige Posen kommen mit weniger Bildern aus, das spart Strom.
         let lively = dragging || vy != 0 || now - max(brain.since, popAt, happyAt) < 1.5
-        schedule(lively ? 0.03 : frameTime(mode))
+        let m = NSEvent.mouseLocation
+        pose.toolX = ((m.x - x) / zoom / Figure.u) - Figure.cols / 2
+        pose.toolY = ((screenHeight - m.y - y) / zoom / Figure.u) - Figure.ground
+        pose.toolAge = now - toolAt
+        pose.toolVisible = !dragging && panel.frame.contains(m)
+        schedule(lively || pose.tool != .none && pose.toolVisible ? 0.03 : frameTime(mode))
 
         if dragging { pose.air = true } else { fall(now, dt) }
 
-        let m = NSEvent.mouseLocation
         let aimX = (m.x - x - width / 2) / 250, aimY = (screenHeight - m.y - y - height * 0.7) / 250
         pose.lookX += (max(-1, min(1, aimX)) - pose.lookX) * min(1, dt * 8)
         pose.lookY += (max(-1, min(1, aimY)) - pose.lookY) * min(1, dt * 8)
@@ -264,6 +274,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
         submenu("Outfit", Self.hatNames, hat.rawValue, #selector(pickHat))
         submenu("Farbe", Self.colorNames, colorIndex, #selector(pickColor))
         submenu("Größe", Self.sizeNames, sizeIndex, #selector(pickSize))
+        submenu("Werkzeug", Self.toolNames, pose.tool.rawValue, #selector(pickTool))
         submenu("Mach mal …", Self.actNames, -1, #selector(pickAct))
         menu.addItem(.separator())
         menu.addItem(withTitle: "Beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
@@ -290,6 +301,11 @@ private final class Pet: NSObject, NSApplicationDelegate {
         panel.setContentSize(NSSize(width: width, height: height))
         place()
         UserDefaults.standard.set(item.tag, forKey: "size")
+    }
+
+    @objc func pickTool(_ item: NSMenuItem) {
+        pose.tool = Tool(rawValue: item.tag) ?? .none
+        toolAt = -99
     }
 
     @objc func pickAct(_ item: NSMenuItem) {

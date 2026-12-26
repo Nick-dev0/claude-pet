@@ -56,6 +56,13 @@ enum Check {
         b.wakeUp(50)
         at("angestupst steht auf", .idle, 50)
 
+        b.force(.sleep, now: 60, seconds: 20)
+        at("schlaeft", .sleep, 60)
+        b.wakeUp(61)
+        b.force(.ouch, now: 61, seconds: 1.9)
+        at("Peitsche weckt auf", .ouch, 61)
+        expect("danach nicht weiterschlafen", false, b.decide(63) == .sleep)
+
         b = Brain()
         use("Bash", "1", 0)
         _ = b.decide(0)
@@ -97,6 +104,8 @@ enum Check {
             if p.mode == .read { p.hat = .scholar }
             if p.mode == .web { p.hat = .explorer }
             if p.mode == .done { p.hat = .party }
+            if p.mode == .ouch { p.tool = .whip; p.toolX = 9; p.toolY = -9; p.toolAge = 0.27 }
+            if p.mode == .petted { p.tool = .hand; p.toolAge = 0.8 }
             g.saveGState()
             g.translateBy(x: w * Double(i % cols), y: h * Double(i / cols))
             figure.draw(g, p)
