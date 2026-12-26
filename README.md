@@ -75,7 +75,7 @@ Die Hooks sind dieselben wie oben, nur mit diesem Befehl (`<name>` anpassen):
 
 Unter macOS lässt sich im Rechtsklick-Menü zusätzlich die Größe wählen (Klein, Normal, Groß, Riesig).
 
-Ebenfalls nur unter macOS: Rechtsklick → **Werkzeug** gibt dir eine Peitsche oder eine Streichelhand. Beides hängt am Mauszeiger und wirkt ohne Klick: die Peitsche schnell durch die Figur schwingen, mit der Hand auf ihr hin und her reiben.
+Ebenfalls nur unter macOS: Rechtsklick → **Werkzeug** gibt dir eine Peitsche oder eine Streichelhand. Beides hängt am Mauszeiger und wirkt ohne Klick: die Peitsche schnell durch die Figur schwingen, mit der Hand auf ihr hin und her reiben. Ein Linksklick legt das Werkzeug weg.
 
 **Autostart (optional):** Systemeinstellungen → Allgemein → Anmeldeobjekte → `ClaudePet.app` hinzufügen.
 

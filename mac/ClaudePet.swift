@@ -127,6 +127,8 @@ private final class Pet: NSObject, NSApplicationDelegate {
         toolView.pet = self
         toolPanel = makePanel(toolView)
         toolPanel.ignoresMouseEvents = true
+        // Meldet nur Klicks ausserhalb der Figur; die auf ihr kommen ueber grab().
+        NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [unowned self] _ in hold(.none) }
         place()
         panel.orderFrontRegardless()
 
@@ -169,6 +171,7 @@ private final class Pet: NSObject, NSApplicationDelegate {
 
     // Eigenes Ziehen statt Fensterverschieben durch das System: so bleibt Fallen moeglich und der Fokus unberuehrt.
     func grab() {
+        hold(.none)
         grabbedAt = NSEvent.mouseLocation
         fromX = x; fromY = y
         dragging = true
@@ -349,8 +352,10 @@ private final class Pet: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(item.tag, forKey: "size")
     }
 
-    @objc func pickTool(_ item: NSMenuItem) {
-        tool = Tool(rawValue: item.tag) ?? .none
+    @objc func pickTool(_ item: NSMenuItem) { hold(Tool(rawValue: item.tag) ?? .none) }
+
+    func hold(_ t: Tool) {
+        tool = t
         lash = nil
         rub = Rub()
         if tool == .none { toolPanel.orderOut(nil) } else { toolPanel.orderFrontRegardless() }
