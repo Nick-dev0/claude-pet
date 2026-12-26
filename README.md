@@ -1,6 +1,6 @@
 # ClaudePet
 
-Eine kleine Desktop-Figur für Windows, die immer im Vordergrund sitzt und zeigt, was [Claude Code](https://claude.com/claude-code) gerade tut.
+Eine kleine Desktop-Figur für Windows und macOS, die immer im Vordergrund sitzt und zeigt, was [Claude Code](https://claude.com/claude-code) gerade tut.
 
 > Inoffizielles Fan-Projekt. Nicht von Anthropic und nicht mit Anthropic verbunden. „Claude“ ist eine Marke von Anthropic.
 
@@ -53,7 +53,33 @@ Die Figur liest aus den Hook-Daten nur Ereignis, Werkzeugname und Sitzungs-ID. S
 
 **Autostart (optional):** `Win + R`, `shell:startup`, dort eine Verknüpfung zur `ClaudePet.exe` ablegen.
 
+## Installieren unter macOS
+
+Braucht die Xcode Command Line Tools (`xcode-select --install`), sonst nichts.
+
+```sh
+git clone https://github.com/Nick-dev0/claude-pet.git
+cd claude-pet
+sh mac/build.sh
+```
+
+Das prüft die Logik, baut `~/Applications/ClaudePet.app` und startet die Figur.
+
+Die Hooks sind dieselben wie oben, nur mit diesem Befehl (`<name>` anpassen):
+
+```json
+"Stop": [
+  { "hooks": [ { "type": "command", "command": "\"/Users/<name>/Applications/ClaudePet.app/Contents/MacOS/ClaudePet\" hook", "async": true, "timeout": 15 } ] }
+]
+```
+
+Unter macOS lässt sich im Rechtsklick-Menü zusätzlich die Größe wählen (Klein, Normal, Groß, Riesig).
+
+Ebenfalls nur unter macOS: Mit dem Mauszeiger auf der Figur hin und her reiben streichelt sie. Rechtsklick → **Werkzeug** gibt dir eine Peitsche, die am Mauszeiger hängt: schnell durch die Figur schwingen. Ein Linksklick legt sie weg.
+
+**Autostart (optional):** Systemeinstellungen → Allgemein → Anmeldeobjekte → `ClaudePet.app` hinzufügen.
+
 ## Grenzen
 
-- Nur Windows, nur Hauptbildschirm.
+- Windows: nur Hauptbildschirm. macOS: Die Figur lässt sich auf jeden Bildschirm ziehen.
 - Oberfläche auf Deutsch.
